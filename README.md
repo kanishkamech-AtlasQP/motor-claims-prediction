@@ -1,70 +1,171 @@
 # Predicting Motor Insurance Claims at the Point of Underwriting
 
-**Kanishka Singh** · UC Berkeley Professional Certificate in Machine Learning & AI · Capstone Part 1 (Module 20)
+**Kanishka Singh** · UC Berkeley Professional Certificate in Machine Learning & Artificial Intelligence · Capstone Project
+
+**Jupyter notebooks:**
+1. [capstone_eda_baseline.ipynb](capstone_eda_baseline.ipynb): data cleaning, exploratory analysis and a baseline model
+2. [capstone_model_comparison.ipynb](capstone_model_comparison.ipynb): statistical tests, comparison of seven models, the final model and business findings
+
+---
 
 ## Executive summary
-Using only information known when a motor policy is sold, a baseline logistic regression already ranks policies by claim risk clearly better than chance (**ROC-AUC 0.64**).
-Reviewing the riskiest 20% of policies would catch **35% of all claimants**, 1.75× better than random review.
-The strongest risk drivers are the **no-claims (bonus-malus) rating**, **young drivers** and **urban location**.
-Claim *size*, by contrast, is barely predictable from the same information: most claims cost about €1,170, and a rare tail of very large claims drives cost.
 
-## Rationale
-An insurer prices policies and plans claims staffing before it knows who will claim. If risk is misjudged, safe drivers subsidise risky ones, underwriters spend time on low-risk cases, and claims teams are caught short.
-Better day-one risk estimates support fairer pricing, targeted underwriting referral and claims capacity planning.
+**The question:** when an insurer sells a car insurance policy, can it tell, using only what it knows on day one, which customers are likely to make a claim, and how expensive those claims will be?
+
+**The answer:** partly. *Whether* a customer claims can be predicted usefully. *How much* a claim will cost cannot.
+
+- Using 678,013 real French motor policies, the best model (**gradient boosting**) ranks customers by claim risk far better than chance.
+- **If underwriters reviewed only the 20% of new applications that the model rates riskiest, they would see 45% of all future claimants, more than twice what random checking would find.** Reviewing just the riskiest 10% would find 30% of claimants, three times better than random.
+- The most important warning signs are **a poor no-claims record** (drivers with a penalty rating claim several times more often), **a brand-new vehicle**, the **vehicle brand**, and **driver age**.
+- **Claim size could not be predicted** from policy information. Most claims cost about €1,170, but a rare few cost hundreds of thousands. What drives cost is what happens in the accident, which is only known after the claim arrives.
+
+**What this means for an insurer:** use day-one data to price fairly and to focus expert underwriting where it matters, and plan claims handling around a steady flow of standard-sized claims, with large claims identified at the point of claim, not at sale.
+
+---
+
+## Rationale: why this matters
+
+An insurer must set a price and decide how much scrutiny each application gets *before* it knows who will claim. Getting this wrong is costly:
+
+- **Unfair pricing:** safe drivers end up subsidising risky ones, and good customers leave for cheaper competitors.
+- **Wasted expert time:** experienced underwriters spend time on low-risk applications while risky ones slip through.
+- **Claims teams caught short:** without knowing what's coming, claims capacity is hard to plan.
+
+Having led insurance operations teams for many years, I see slow turnaround and high volumes of small claims as everyday challenges. This project tests how far data available on day one can help with both.
 
 ## Research question
-Using only information available when a motor insurance policy is sold, can we predict (a) **which policyholders will make a claim** and (b) **how expensive that claim is likely to be**?
+
+Using only information available when a motor insurance policy is sold, can we predict:
+1. **which policyholders will make a claim** during the policy period, and
+2. **how expensive their claims are likely to be?**
 
 ## Data sources
-Two linked public tables from the French Motor Third-Party Liability portfolio (freMTPL2), joined on the policy ID:
-- `freMTPL2freq.zip`: 678,013 policies with driver age, vehicle age, power, brand and fuel, bonus-malus rating, area, region, population density, time on cover and claim count ([OpenML 41214](https://www.openml.org/d/41214)). Zipped to fit GitHub's upload limit.
-- `freMTPL2sev.csv`: 26,639 individual claim amounts ([OpenML 41215](https://www.openml.org/d/41215)).
+
+Two linked public datasets from a French motor insurance portfolio (freMTPL2), joined using the policy number:
+
+| Dataset | What it contains | Size |
+|---|---|---|
+| [freMTPL2freq](https://www.openml.org/d/41214) | One row per policy: driver age, vehicle age, power, brand and fuel, no-claims (bonus-malus) rating, area, region, population density, time on cover, number of claims | 678,013 policies |
+| [freMTPL2sev](https://www.openml.org/d/41215) | One row per claim: the amount paid | 26,639 claims |
+
+Only **5% of policies made a claim**. Claim amounts are extremely uneven: the median claim is €1,172 and 80% are under €1,500, but the largest is over €4 million, and the top 1% of claims make up 38% of total cost.
 
 ## Methodology
-1. **Data cleaning:** the data has no missing values or duplicate policies. I capped exposure above 1 year (1,224 records) and claim counts above 4, and winsorised extreme vehicle age, driver age and bonus-malus values. I dropped 195 claims with no matching policy, and kept 9,116 claimant policies with no recorded amount for the frequency model only.
-2. **Outlier analysis:** box plots and the IQR rule. Density outliers are genuine (cities), so density is log-transformed rather than removed. Claim amounts are extremely skewed: the median is €1,172, the maximum €4.08M, and the top 1% of claims make up 38% of total cost.
-3. **Feature engineering:** claim flag and claims-per-year targets, average and log severity, log density and log exposure, age, vehicle-age and bonus-malus bands, and young-driver, malus and large-claim flags.
-4. **EDA:** exposure-weighted claim frequency by rating factor and region, correlation analysis, and severity by segment.
-5. **Baseline models:** logistic regression (class-balanced) for claim / no claim, and linear regression on log claim size. Both are compared with naive dummy models, using a stratified 80/20 split and 5-fold cross-validation.
+
+1. **Cleaning:** the data had no missing values or duplicate policies. I corrected recording errors (1,224 policies on cover for more than a year), capped a handful of implausible values (up to 16 claims on one policy, vehicles aged 100), and set aside 195 claims that couldn't be matched to a policy.
+2. **Exploration:** charts of claim rates by each customer and vehicle characteristic, backed by **statistical tests** to confirm the patterns are real rather than chance.
+3. **Feature engineering:** new variables such as age bands, a young-driver flag, a penalty-rating flag, and log transformations to handle extreme values.
+4. **Modelling:** seven different prediction methods were compared:
+   - logistic regression (the starting baseline)
+   - decision tree
+   - k-nearest neighbours
+   - support vector machine
+   - neural network
+   - random forest
+   - gradient boosting
+
+   Each was **fine-tuned automatically (grid search)** and checked on several different slices of the data (**cross-validation**). All were then scored on 135,603 policies they had never seen.
+5. **Interpretation:** which factors drive risk, and how a model could be used in a real underwriting workflow.
+
+### How the models were scored, in plain terms
+
+Because only 5% of customers claim, a "model" that simply predicts *no one will claim* is 95% accurate, and completely useless. So accuracy is the wrong yardstick.
+
+Instead I used **ROC-AUC**, which answers one simple question: *if you pick one customer who claimed and one who didn't, how often does the model rate the claimant as riskier?*
+- **0.5** means a coin toss.
+- **1.0** means perfect ranking.
+
+In motor insurance, most individual claims are down to chance, so scores around **0.7 are considered good**.
+
+I also report what matters operationally: **what share of claimants a referral team would catch** if it reviewed only the riskiest 10%, 20% or 30% of applications.
 
 ## Results
-**What the data shows**
+
+### 1. Clear risk patterns exist, and they are statistically real
 
 ![Claim frequency by rating factor](fig_04_claim_frequency_by_factor.png)
 
-- Only **5% of policies claim**, so accuracy is misleading: a model that always predicts "no claim" scores 95% and is useless.
-- **Bonus-malus:** drivers in malus (rating above 100) claim about 0.38 times per policy-year, versus 0.08 at the maximum discount (**~4.7×**).
-- **Young drivers (18–21):** 0.23 claims per policy-year, more than **twice** the portfolio average of 0.10.
-- **Urban areas:** frequency rises steadily from area A (0.08) to F (0.14). New vehicles (0–1 years) are also riskier.
-- **Claim size hardly varies by segment.** The median claim is €1,172 in every area, which points to standard settlement amounts for minor claims.
+| Pattern | Evidence |
+|---|---|
+| A poor no-claims record is the strongest single warning sign | Drivers on a penalty rating claim about **0.38 times per year**, against **0.08** for those on the best rating (about 4.7×) |
+| Young drivers claim more often | 18–21-year-olds claim at **more than twice** the average rate. Across all drivers aged 18–25, 6.7% claimed against 4.9% of older drivers, with no overlap in the 95% confidence ranges |
+| Urban areas claim more | Claim frequency rises steadily from the most rural areas (0.08 per year) to the most urban (0.14) |
+| Claim size barely varies | The median claim is **exactly €1,172 in every area**; no statistically significant difference by area |
 
-**Baseline model performance (test set, 135,603 policies)**
+### 2. Gradient boosting is the best model
 
-| Model | ROC-AUC | PR-AUC | Claimants caught in top 20% |
-|---|---|---|---|
-| Dummy (always "no claim") | 0.500 | 0.050 | 20% |
-| **Logistic regression** | **0.639** | **0.090** | **35%** |
+![Model comparison](fig_10_model_comparison.png)
 
-5-fold cross-validated ROC-AUC: **0.635 ± 0.004** (stable).
+| Model | Score (ROC-AUC on unseen policies) |
+|---|---|
+| **Gradient boosting** | **0.704**: best, and chosen as the final model |
+| Random forest | 0.702: virtually tied, but about 7× slower to train |
+| Decision tree | 0.680 |
+| Logistic regression (baseline) | 0.640 |
+| Support vector machine | 0.626 (trained on a sample) |
+| K-nearest neighbours | 0.620 (trained on a sample) |
+| Neural network | 0.541 (trained on a sample) |
 
-![ROC and cumulative gains](fig_08_baseline_roc_gains.png)
+**Why gradient boosting wins:** claim risk doesn't change in straight lines. For example, it drops sharply after a car's first year, and it leaps once a driver's no-claims rating passes into penalty territory. Tree-based models capture these patterns naturally; simpler models can't.
 
-**Evaluation metric: ROC-AUC.** The business use is ranking applications by risk, for pricing and for referral to senior underwriters. ROC-AUC measures exactly that ranking quality and isn't distorted by the 5% claim rate.
-A value of 0.64 means a random claimant is ranked above a random non-claimant 64% of the time (50% = chance), which is typical for policy-level motor data.
+I also built one business rule into the final model: **a worse no-claims record can never lower a customer's predicted risk.** This keeps the model explainable for pricing.
 
-**Claim severity baseline:** linear regression on log claim size explains under 2% of the variance (R² 0.017), and its MAE (about €1,350 per claim) doesn't beat simply predicting the median claim (about €1,280).
-Claim size is essentially unpredictable from underwriting data, which is itself a useful operational finding.
+### 3. What drives claim risk
 
-## Next steps (Module 24)
-- Compare the baseline with decision trees, KNN, and **random forest and gradient boosting ensembles**, tuned with GridSearchCV.
-- Tune the decision threshold to a realistic underwriting referral capacity (for example, the top 10–20% of applications).
-- Reframe severity as a **large-claim classifier** (above the 95th percentile, €4,862) to support claims triage.
-- Produce a non-technical report with recommendations for pricing, underwriting referral and claims capacity.
+![How each factor changes predicted claim risk](fig_12_partial_dependence.png)
+
+- **No-claims (bonus-malus) rating:** risk rises steadily as the rating worsens, then **jumps sharply once it passes 100 (penalty territory)**, to about four times the risk at the best rating.
+- **Vehicle age:** cars in their **first year** carry the most risk, possibly because they're more fully insured and more likely to be claimed on for small damage. Risk falls for older cars.
+- **Driver age:** young drivers claim more, but in France new drivers *start* on a penalty rating, so most of that risk is already captured by the no-claims rating.
+- **Brand, region, engine power and urban density** add smaller refinements.
+
+### 4. The business payoff: a smarter referral rule
+
+![Referral rule: claimants caught by reviewing the riskiest policies first](fig_13_referral_gains.png)
+
+| If underwriters review the riskiest… | …they catch this share of future claimants | Compared with random review |
+|---|---|---|
+| 10% of applications | **30%** | **3× better** |
+| 20% of applications | **45%** | **2.2× better** |
+| 30% of applications | **57%** | **1.9× better** |
+
+Among the riskiest 10% of applications, about **1 in 7 will claim**, against 1 in 20 across the whole portfolio.
+
+### 5. Claim size can't be predicted at the point of sale
+
+A model to predict claim cost did no better than simply assuming every claim costs the median amount: both are off by about €1,270 per claim on average. A model flagging potential large claims (over €4,862) was only modestly better than chance.
+
+**The cost of a claim depends on what happens in the incident** (injuries, third parties, repair costs), not on who the customer is.
+
+---
+
+## Findings and recommendations
+
+> **1. Use the model to focus expert underwriting.** Send the riskiest 10–20% of applications, by model score, to senior underwriters, and fast-track the rest. Set the cut-off to match the team's capacity. This roughly doubles to triples the share of risky customers that get expert attention, without adding staff.
+
+> **2. Refine pricing with the strongest risk signals.** The no-claims rating and vehicle age carry the most predictive weight, and a penalty rating marks a clear step up in risk. Pricing within rating bands can use the model's risk ranking to charge safer customers less and riskier ones more.
+
+> **3. Plan claims operations around volume, not prediction.** Most claims are small and similar in cost (about €1,170), so they suit fast-track, standardised handling. Large claims can't be predicted at sale, so large-claim triage should use information captured when the claim is first reported.
+
+> **4. Keep humans in the loop.** The model ranks risk; it doesn't decide. Underwriters should keep the final say, with the model's reasons visible to them.
+
+## Next steps
+
+- **Predict the number of claims, not just yes/no,** allowing properly for time on cover. This is the standard actuarial approach for setting premiums.
+- **Check that predicted probabilities are well calibrated,** so they can feed directly into prices.
+- **Test the model on newer data**, and monitor it over time for drift and for fairness, for example how age-related factors affect different customer groups.
+- **Build a large-claim triage model using claim-notification details** (type of incident, injuries reported, third parties involved), which is where cost signals actually live.
+- **Pilot the referral rule** with a small underwriting team and measure turnaround time, hit rate and loss ratio, before and after.
 
 ## Outline of project
-- [capstone_eda_baseline.ipynb](capstone_eda_baseline.ipynb): data cleaning, outlier analysis, feature engineering, EDA and baseline models
-- `fig_*.png`: key figures used in this README
-- `freMTPL2freq.zip`, `freMTPL2sev.csv`: the data
+
+| File | Contents |
+|---|---|
+| [capstone_eda_baseline.ipynb](capstone_eda_baseline.ipynb) | Data quality checks and cleaning, outlier analysis, feature engineering, exploratory charts, logistic regression baseline |
+| [capstone_model_comparison.ipynb](capstone_model_comparison.ipynb) | Statistical tests, seven models tuned with grid search and cross-validation, model interpretation, referral rule, claim-size models, conclusions |
+| `fig_*.png` | Charts used in this report and the notebooks |
+| `freMTPL2freq.zip`, `freMTPL2sev.csv` | The two datasets (the policy file is zipped to meet GitHub's file-size limit) |
 
 ## Contact and further information
-Kanishka Singh, via GitHub.
+
+Kanishka Singh. Contact via GitHub: [kanishkamech-AtlasQP](https://github.com/kanishkamech-AtlasQP)
